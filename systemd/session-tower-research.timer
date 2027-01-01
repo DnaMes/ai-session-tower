@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily AI session ecosystem research watch
+
+[Timer]
+OnCalendar=*-*-* 06:15:00
+Persistent=true
+RandomizedDelaySec=5m
+Unit=session-tower-research.service
+
+[Install]
+WantedBy=timers.target

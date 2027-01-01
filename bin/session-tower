@@ -1,0 +1,11 @@
+#!/bin/bash
+# Run session-tower from a checkout without installing it.
+set -euo pipefail
+root="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+readonly root
+# -P: the folder this is called from may be somebody else's repository and must not supply modules.
+# The path is not exported, or every session resumed from here would inherit it.
+exec python3 -P -c 'import sys
+sys.path.insert(0, sys.argv.pop(1))
+from session_tower.overview import main
+sys.exit(main())' "$root/src" "$@"

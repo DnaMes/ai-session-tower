@@ -1,0 +1,11 @@
+[Unit]
+Description=Label idle AI sessions every two hours
+
+[Timer]
+OnCalendar=*-*-* 00/2:20:00
+Persistent=true
+RandomizedDelaySec=5m
+Unit=session-tower-librarian.service
+
+[Install]
+WantedBy=timers.target

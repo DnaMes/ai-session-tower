@@ -1,0 +1,10 @@
+[Unit]
+Description=Label idle AI sessions with the configured LLM backend
+
+[Service]
+Type=oneshot
+# collect prints the whole library as JSON; keep only its errors.
+ExecStartPre=/bin/sh -c '%h/.local/bin/session-tower collect >/dev/null'
+ExecStart=%h/.local/bin/session-tower librarian
+UMask=0077
+Nice=10

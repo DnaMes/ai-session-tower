@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "dnames.sessions",
+  "name": "AI Sessions",
+  "version": "1.4.0",
+  "author": "dnames",
+  "license": "MIT",
+  "description": "Find, preview and resume every AI coding session on this machine: Claude Code, Codex, Cursor, Antigravity, Pi and more, with full-text search.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "activation": "on-demand",
+  "entryPoints": {
+    "barWidget": "frontends/omarchy/Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "AI Sessions",
+    "description": "Session overview powered by session-tower.",
+    "category": "AI",
+    "allowMultiple": false,
+    "defaults": {},
+    "schema": []
+  }
+}

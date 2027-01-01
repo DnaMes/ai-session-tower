@@ -1,0 +1,14 @@
+[Unit]
+Description=AI session overview collector
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/session-tower serve
+Restart=on-failure
+RestartSec=10
+UMask=0077
+Nice=10
+
+[Install]
+WantedBy=default.target

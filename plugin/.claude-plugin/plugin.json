@@ -1,0 +1,7 @@
+{
+  "name": "session-tower",
+  "version": "1.4.0",
+  "description": "Find, inspect and resume AI coding sessions (Claude Code, Codex, Pi, Cursor, Antigravity, Hermes) via the session-tower CLI.",
+  "author": { "name": "DnaMes" },
+  "license": "MIT"
+}

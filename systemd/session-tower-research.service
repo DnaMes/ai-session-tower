@@ -1,0 +1,8 @@
+[Unit]
+Description=Read-only AI session ecosystem research watch
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/session-tower research
+UMask=0077
+Nice=10
