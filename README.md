@@ -1,7 +1,13 @@
-# session-tower
+<p align="center">
+  <a href="https://erdlabs.com/en/session-tower/"><img src="docs/icon.png" width="120" alt=""></a>
+</p>
+
+<h1 align="center">session-tower</h1>
 
 Find, preview and resume every AI coding session on your machine, whichever tool started it: Claude Code,
 Codex, Cursor, Antigravity, Pi/omp, Hermes and Herdr.
+
+[Product page](https://erdlabs.com/en/session-tower/) · [Produktseite auf Deutsch](https://erdlabs.com/session-tower/) · [Releases](https://github.com/DnaMes/ai-session-tower/releases)
 
 ![The panel: sessions by day](preview.png)
 ![Search: why a session matched](docs/search.png)
