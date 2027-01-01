@@ -3,6 +3,7 @@ import QtQuick.Controls as QQC
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // KI-Sessions: list UI in the style of sid.sessions (MIT, Sudhanshugtm/omarchy-session-browser:
@@ -40,7 +41,7 @@ Panel {
       return own[key][n === 1 ? "one" : "other"]
     }
   }
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color dimmed: Qt.darker(foreground, 1.4)
   readonly property color faint: Qt.darker(foreground, 1.9)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
@@ -929,16 +930,16 @@ Panel {
     id: pill
     property string label: ""
     property string logo: ""
-    property color brand: Color.accent
+    property color brand: Commons.Color.accent
     property bool active: false
     property bool outlined: false
     signal clicked()
     width: pillRow.implicitWidth + Style.space(20)
     height: pillText.implicitHeight + Style.space(10)
     radius: height / 2
-    color: active ? brand : (pillArea.containsMouse ? Style.hoverFillFor(Color.foreground, Color.accent) : "transparent")
+    color: active ? brand : (pillArea.containsMouse ? Style.hoverFillFor(Commons.Color.foreground, Commons.Color.accent) : "transparent")
     border.width: active ? 0 : 1
-    border.color: Qt.darker(Color.foreground, 1.9)
+    border.color: Qt.darker(Commons.Color.foreground, 1.9)
     Row {
       id: pillRow
       anchors.centerIn: parent
@@ -957,7 +958,7 @@ Panel {
         anchors.verticalCenter: parent.verticalCenter
         text: pill.label
         textFormat: Text.PlainText
-        color: pill.active ? Color.background : Color.foreground
+        color: pill.active ? Commons.Color.background : Commons.Color.foreground
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
         font.bold: pill.active
@@ -1232,9 +1233,9 @@ Panel {
                 : root.preview.messages.length === 0 && !root.preview.request ? strings.t("preview.empty") : ""
               color: root.dimmed
             }
-            Line { visible: previewText.ready && !!root.preview.request; text: strings.t("preview.request"); color: Color.accent; font.bold: true }
+            Line { visible: previewText.ready && !!root.preview.request; text: strings.t("preview.request"); color: Commons.Color.accent; font.bold: true }
             Line { visible: previewText.ready && !!root.preview.request; text: root.preview.request || "" }
-            Line { visible: previewText.ready && root.preview.messages.length > 0; text: strings.t("preview.latest"); color: Color.accent; font.bold: true }
+            Line { visible: previewText.ready && root.preview.messages.length > 0; text: strings.t("preview.latest"); color: Commons.Color.accent; font.bold: true }
             Repeater {
               model: previewText.ready ? root.preview.messages : []
               Column {
@@ -1290,7 +1291,7 @@ Panel {
             width: sessionList.width - Style.space(10)
             height: isDay ? dayText.implicitHeight + Style.space(14) : isMore ? moreRow.implicitHeight + Style.space(12) : rowContent.implicitHeight + Style.space(16)
             radius: Style.cornerRadius
-            color: (current || rowArea.containsMouse) ? Style.hoverFillFor(root.foreground, Color.accent) : "transparent"
+            color: (current || rowArea.containsMouse) ? Style.hoverFillFor(root.foreground, Commons.Color.accent) : "transparent"
 
             MouseArea {
               id: rowArea
@@ -1450,9 +1451,9 @@ Panel {
                 width: Math.min(parent.width, famText.implicitWidth + Style.space(16))
                 height: famText.implicitHeight + Style.space(6)
                 radius: height / 2
-                color: famArea.containsMouse ? Color.accent : "transparent"
+                color: famArea.containsMouse ? Commons.Color.accent : "transparent"
                 border.width: 1
-                border.color: famArea.containsMouse ? Color.accent : root.faint
+                border.color: famArea.containsMouse ? Commons.Color.accent : root.faint
                 Text {
                   id: famText
                   anchors.centerIn: parent
@@ -1460,7 +1461,7 @@ Panel {
                   text: root.familyLabel(row.rec)
                   textFormat: Text.PlainText
                   elide: Text.ElideRight
-                  color: famArea.containsMouse ? Color.background : root.dimmed
+                  color: famArea.containsMouse ? Commons.Color.background : root.dimmed
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.caption
                 }
@@ -1553,15 +1554,15 @@ Panel {
                     width: chipText.implicitWidth + Style.space(16)
                     height: chipText.implicitHeight + Style.space(8)
                     radius: height / 2
-                    color: chipArea.containsMouse ? (armed ? Color.urgent : Color.accent) : "transparent"
+                    color: chipArea.containsMouse ? (armed ? Commons.Color.urgent : Commons.Color.accent) : "transparent"
                     border.width: 1
-                    border.color: armed ? Color.urgent : root.faint
+                    border.color: armed ? Commons.Color.urgent : root.faint
                     Text {
                       id: chipText
                       anchors.centerIn: parent
                       text: chip.modelData.label
                       textFormat: Text.PlainText
-                      color: chipArea.containsMouse ? Color.background : (chip.armed ? Color.urgent : root.dimmed)
+                      color: chipArea.containsMouse ? Commons.Color.background : (chip.armed ? Commons.Color.urgent : root.dimmed)
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.caption
                     }
@@ -1586,7 +1587,7 @@ Panel {
               anchors.bottomMargin: Style.space(4)
               text: row.isDay ? row.modelData.slice(root.dayMarker.length) : ""
               textFormat: Text.PlainText
-              color: Color.accent
+              color: Commons.Color.accent
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
               font.bold: true
@@ -1644,7 +1645,7 @@ Panel {
                 width: (statsView.width - Style.space(16)) / 3
                 height: Style.space(68)
                 radius: Style.cornerRadius
-                color: Style.selectedFillFor(root.foreground, Color.accent)
+                color: Style.selectedFillFor(root.foreground, Commons.Color.accent)
                 Column {
                   anchors.fill: parent; anchors.margins: Style.space(7); spacing: Style.space(3)
                   Text { width: parent.width; elide: Text.ElideRight; text: !modelData.name ? strings.t("stats.period") : index === 1 ? strings.t("stats.sevenDays") : index === 2 ? strings.t("stats.lifetime") : modelData.name; textFormat: Text.PlainText; color: root.foreground; font.pixelSize: Style.font.bodySmall }
@@ -1741,7 +1742,7 @@ Panel {
               width: researchView.width
               height: Style.space(48)
               radius: Style.cornerRadius
-              color: Style.selectedFillFor(root.foreground, Color.accent)
+              color: Style.selectedFillFor(root.foreground, Commons.Color.accent)
               Column {
                 anchors.fill: parent; anchors.margins: Style.space(6); spacing: Style.space(2)
                 Text {

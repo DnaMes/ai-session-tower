@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "dnames.sessions",
   "name": "AI Sessions",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "author": "dnames",
   "license": "MIT",
   "description": "Find, preview and resume every AI coding session on this machine: Claude Code, Codex, Cursor, Antigravity, Pi and more, with full-text search.",

@@ -21,6 +21,12 @@ def placeholders(value):
     return {mark for text in texts for mark in re.findall(r"%\d", text)}
 
 
+class PanelColorTests(unittest.TestCase):
+    def test_omarchy_colours_are_qualified(self):
+        """Qt 6.12 has its own Color type, which hides the unqualified name."""
+        self.assertEqual(re.findall(r"(?<![.\w])Color\.\w+", PANEL), [])
+
+
 class PanelCatalogueTests(unittest.TestCase):
     def test_both_languages_have_the_same_keys_and_placeholders(self):
         self.assertEqual(set(EN), set(DE))
