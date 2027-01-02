@@ -11,6 +11,8 @@ import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import process
+
 TOOL_PROVIDER = {
     "claude": "anthropic",
     "codex": "openai",
@@ -84,11 +86,9 @@ def resolve_project(cwd: str) -> str:
     if not cwd or not Path(cwd).is_dir():
         return cwd
     try:
-        out = subprocess.run(
+        out = process.run(
             ["git", "-C", cwd, "rev-parse", "--path-format=absolute", "--show-toplevel"]
             + ["--git-common-dir"],
-            capture_output=True,
-            text=True,
             timeout=GIT_TIMEOUT,
         )
         top, common = out.stdout.splitlines()[:2]

@@ -24,7 +24,7 @@ from . import delegations
 from . import library as session_library
 from . import outcome as session_outcome
 from . import research as research_watch
-from . import sources
+from . import process, sources
 from . import status as session_status
 from . import usage as session_usage
 from .handoff import decode_message, default_mailbox_path
@@ -758,7 +758,7 @@ def focus(row):
         if str(row.get("process_start", "")) != stat[19]:
             raise ValueError("Process identity changed; refresh")
         clients = json.loads(
-            subprocess.check_output(["hyprctl", "clients", "-j"], text=True, timeout=3)
+            process.run(["hyprctl", "clients", "-j"], check=True, timeout=3).stdout
         )
         ancestors = set()
         while pid > 1 and pid not in ancestors:
@@ -1204,6 +1204,8 @@ def main():
             if result["error"]:
                 message += f" (last error: {result['error']})"
             print(json.dumps(dict(ok=ok, message=message, **result), ensure_ascii=False))
+            if not ok and result["stopped"] == "rate limit":
+                return os.EX_TEMPFAIL  # no fault to look at: the next run tries again
             return 0 if ok else 1
         elif args.action == "annotate":
             notes.annotate(

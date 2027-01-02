@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.3] - 2027-01-02
+
+### Security
+
+- The output of every helper program (the optional LLM command, `claude agents`, `herdr`, `ssh`, `git`, `hyprctl`) is read up to a
+  limit; the program is stopped there or at its time limit, together with its children. Before, endless output could
+  exhaust the memory. Reported by HANCORE-linux.
+- The reply of the optional GitHub release watch has a limit too.
+
+### Changed
+
+- `librarian` exits with 75 when the backend refuses every request for now (HTTP 429), and its unit does not count that as a failure.
+
 ## [1.4.2] - 2027-01-02
 
 ### Fixed

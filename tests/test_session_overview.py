@@ -9,7 +9,7 @@ import tracemalloc
 import unittest
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from session_tower import outcome as session_outcome
 from session_tower import sources
@@ -781,7 +781,7 @@ class OverviewTests(unittest.TestCase):
         ]:
             with (
                 self.subTest(start=recorded_start, clients=clients),
-                patch.object(o.subprocess, "check_output", return_value=json.dumps(clients)),
+                patch.object(o.process, "run", return_value=Mock(stdout=json.dumps(clients))),
                 patch.object(o.subprocess, "run") as dispatch,
             ):
                 with self.assertRaises(ValueError):

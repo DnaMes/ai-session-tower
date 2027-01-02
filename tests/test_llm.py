@@ -304,17 +304,8 @@ class LLMTests(unittest.TestCase):
         self.assertNotIn("private", str(caught.exception))
 
     def test_command_decodes_with_replace_and_caps_output(self):
-        seen = {}
-
-        def runner(argv, **kwargs):
-            seen.update(kwargs)
-            return subprocess.CompletedProcess(
-                argv, 0, stdout="x" * (llm.MAX_RESPONSE + 1), stderr=""
-            )
-
-        with self.assertRaises(llm.LLMError):
-            llm.complete("p", spec="command:x", runner=runner)
-        self.assertEqual(seen["errors"], "replace")
+        with self.assertRaisesRegex(llm.LLMError, "OutputTooLarge"):
+            llm.complete("p", spec="command:yes")  # never ends by itself
         real = llm.complete(
             "p",
             spec="command:"

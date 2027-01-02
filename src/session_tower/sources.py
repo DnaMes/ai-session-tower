@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from . import config, redaction
+from . import config, process, redaction
 from . import outcome as session_outcome
 from . import usage as session_usage
 
@@ -946,11 +946,9 @@ def hermes_remote(alias, cache, now=None):
             return [dict(r, stale=True, live=False) for r in old["rows"]]
         return old["rows"]
     try:
-        out = subprocess.run(
+        out = process.run(
             ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", alias, "python3", "-"],
             input=HERMES_REMOTE_SCRIPT,
-            capture_output=True,
-            text=True,
             check=True,
             timeout=15,
         )
@@ -1180,11 +1178,11 @@ def herdr_rows(host, session, snapshot, now=None):
     return rows
 
 
-def herdr_sessions(binary, run=subprocess.run):
+def herdr_sessions(binary, run=process.run):
     """(name, snapshot) for every running herdr session on this host; none running gives []."""
 
     def call(argv):
-        return json.loads(run(argv, capture_output=True, text=True, check=True, timeout=5).stdout)
+        return json.loads(run(argv, check=True, timeout=5).stdout)
 
     out = []
     try:
@@ -1310,10 +1308,8 @@ def collect(home=None, host=None, include_lore=True):
     source("Processes", lambda: procs)
 
     def live_claude():
-        output = subprocess.run(
+        output = process.run(
             [native_binary(home, "claude"), "agents", "--json"],
-            capture_output=True,
-            text=True,
             check=True,
             timeout=6,
         )

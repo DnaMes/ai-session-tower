@@ -187,15 +187,15 @@ class HermesTests(unittest.TestCase):
 
     def test_remote_failure_keeps_the_last_good_rows_as_stale(self):
         cache = {"hermes-remote:h": dict(signature=[0, 2], rows=[dict(id="a", live=True)])}
-        with mock.patch.object(sources.subprocess, "run", side_effect=OSError("down")):
+        with mock.patch.object(sources.process, "run", side_effect=OSError("down")):
             rows = sources.hermes_remote("h", cache, now=1000)
         self.assertTrue(rows[0]["stale"] and not rows[0]["live"])
-        with mock.patch.object(sources.subprocess, "run", side_effect=OSError("down")):
+        with mock.patch.object(sources.process, "run", side_effect=OSError("down")):
             with self.assertRaises(OSError):
                 sources.hermes_remote("nobody", {}, now=1000)
         # A failure is cached for a minute: the next pass must not call ssh again.
         cache = {}
-        with mock.patch.object(sources.subprocess, "run", side_effect=OSError("down")) as run:
+        with mock.patch.object(sources.process, "run", side_effect=OSError("down")) as run:
             for now in (1000, 1015, 1030):
                 with self.assertRaises(OSError):
                     sources.hermes_remote("h", cache, now=now)

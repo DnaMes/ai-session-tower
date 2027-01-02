@@ -481,6 +481,15 @@ class CliTests(unittest.TestCase):
         self.assertEqual((answer["labelled"], answer["failed"]), (0, 2))
         self.assertIn("command exited 1", answer["message"])
 
+    def test_cli_librarian_without_quota_is_no_failure_for_systemd(self):
+        rows = [session(n, updated_at=1_000_000_000.0) for n in (1, 2)]
+        with patch.object(overview.librarian.llm, "complete", side_effect=llm.LLMBusy("HTTP 429")):
+            with patch.dict(librarian.run.__kwdefaults__, complete=llm.complete):
+                code, answer = self.run_cli("false", *rows)
+        self.assertEqual((code, answer["ok"], answer["failed"]), (75, False, 1), answer)
+        unit = (ROOT / "systemd/session-tower-librarian.service").read_text()
+        self.assertIn("SuccessExitStatus=75", unit)
+
     def test_cli_librarian_succeeds_with_nothing_to_do(self):
         code, answer = self.run_cli("false")
         self.assertEqual((code, answer["ok"], answer["error"]), (0, True, None), answer)

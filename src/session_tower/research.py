@@ -27,13 +27,19 @@ def _watchlist():
 WATCHLIST = _watchlist()
 
 
+MAX_REPLY = 4 * 1024 * 1024
+
+
 def _json(url, opener=urllib.request.urlopen):
     request = urllib.request.Request(
         url,
         headers={"Accept": "application/vnd.github+json", "User-Agent": "session-tower/1"},
     )
     with opener(request, timeout=8) as response:
-        return json.loads(response.read().decode("utf-8"))
+        raw = response.read(MAX_REPLY + 1)
+    if len(raw) > MAX_REPLY:
+        raise ValueError("reply too large")
+    return json.loads(raw.decode("utf-8"))
 
 
 def check_repo(repo, opener=urllib.request.urlopen):

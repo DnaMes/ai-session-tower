@@ -11,7 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import config
+from . import config, process
 
 SYSTEM = "You label coding-session metadata. Answer with the requested JSON only."
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
@@ -121,24 +121,13 @@ def _command(argv_text, prompt, runner, timeout):
     if not argv:
         raise LLMUnavailable("empty command")
     try:
-        done = runner(
-            argv,
-            input=prompt,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-        )
+        done = runner(argv, input=prompt, timeout=timeout, limit=MAX_RESPONSE)
     except subprocess.SubprocessError as exc:  # includes TimeoutExpired
         raise LLMError(f"command failed: {type(exc).__name__}") from None
     except OSError as exc:  # not found, not executable
         raise LLMUnavailable(f"command failed: {type(exc).__name__}") from None
     if done.returncode != 0:
         raise LLMError(f"command exited {done.returncode}")
-    # ponytail: size is checked after the read; a bounded Popen stream is not worth it for a local CLI.
-    if len(done.stdout) > MAX_RESPONSE:
-        raise LLMError("command output too large")
     return done.stdout
 
 
@@ -147,7 +136,7 @@ def complete(
     *,
     spec=None,
     model=None,
-    runner=subprocess.run,
+    runner=process.run,
     opener=None,
     timeout=120,
 ):
