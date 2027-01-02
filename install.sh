@@ -17,8 +17,24 @@ for arg in "$@"; do
     esac
 done
 
+# Everything is checked before anything is written: nothing that is not ours is replaced.
+readonly cli="$bin/session-tower"
+readonly unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+foreign() { printf '%s exists and does not belong to session-tower; move it away first\n' "$1" >&2; exit 1; }
+if [[ -e "$cli" || -L "$cli" ]]; then
+    [[ -L "$cli" && "$(readlink "$cli")" == */bin/session-tower ]] || foreign "$cli"
+fi
+if [[ "$service" == 1 ]]; then
+    for unit in "$root"/systemd/session-tower*.{service,timer}; do
+        old="$unit_dir/${unit##*/}"
+        [[ -e "$old" || -L "$old" ]] || continue
+        # Every version of our units names the program or, in a timer, its service.
+        if [[ -L "$old" ]] || ! grep -qs 'session-tower' "$old"; then foreign "$old"; fi
+    done
+fi
+
 mkdir -p "$bin"
-ln -sfn "$root/bin/session-tower" "$bin/session-tower"
+ln -sfn "$root/bin/session-tower" "$cli"
 printf 'linked %s/session-tower -> %s/bin/session-tower\n' "$bin" "$root"
 
 if [[ "$omarchy" == 1 ]]; then
@@ -35,9 +51,12 @@ if [[ "$omarchy" == 1 ]]; then
 fi
 
 if [[ "$service" == 1 ]]; then
-    unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
     mkdir -p "$unit_dir"
-    cp "$root"/systemd/session-tower*.{service,timer} "$unit_dir/"
+    for unit in "$root"/systemd/session-tower*.{service,timer}; do
+        cmp -s "$unit" "$unit_dir/${unit##*/}" && continue
+        # An older version or the user's own edits stay beside the new file as <unit>.~1~, .~2~ ...
+        cp --backup=numbered "$unit" "$unit_dir/"
+    done
     systemctl --user daemon-reload
     systemctl --user enable --now session-tower.service
     printf 'service session-tower.service enabled\n'

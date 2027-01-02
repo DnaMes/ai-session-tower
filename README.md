@@ -48,8 +48,10 @@ engine along and collects by itself. The interface is English or German and foll
 | `m` `s` `e` `n` | mark open, later, done; rename |
 | `y` / `d` `d` | copy the session ID / delete the transcript |
 
-Needs Omarchy 4.6 or newer and Python 3.11 or newer. It also calls `xdg-terminal-exec` (resume), `less`, `wl-copy`, `notify-send` and `hyprctl`,
-all part of Omarchy. A desktop notification tells you when a session waits for you; `session-tower setting notify
+Needs Omarchy 4.6 or newer and Python 3.11 or newer. It also calls `xdg-terminal-exec` (resume), `xdg-open` (project folder, notes), `less`, `wl-copy`,
+`notify-send`, `hyprctl` and `git` (main repository of a worktree), all part of Omarchy, and `claude agents --json` and `herdr`
+if you have them installed.
+While the plugin is enabled it also scans in the background, with the panel closed; disable the plugin to stop that. A desktop notification tells you when a session waits for you; `session-tower setting notify
 --value off` stops that.
 
 ### Any Linux terminal
@@ -97,7 +99,7 @@ Set these where the panel and the collector see them, for example in `~/.config/
 | `SESSION_TOWER_HERMES_HOST` | ssh alias of a remote Hermes host |
 | `SESSION_TOWER_WATCHLIST` | JSON list of `{"id", "name"}` GitHub repositories for the release watch |
 | `SESSION_TOWER_NOTES_URL` | URL behind the notes button |
-| `SESSION_TOWER_LLM`, `_MODEL`, `_KEY_ENV`, `_ALLOW_REMOTE`, `_DAILY_MAX`, `_EXCLUDE` | LLM that gives idle sessions a title, topic and tags: `openai:<base url>` or `command:<argv>`. Excerpts are redacted on a best-effort basis and sent to that backend only. Choose a `command:` without tools: old sessions can contain text that tries to give it orders |
+| `SESSION_TOWER_LLM`, `_MODEL`, `_KEY_ENV`, `_ALLOW_REMOTE`, `_DAILY_MAX`, `_EXCLUDE` | LLM that gives idle sessions a title, topic and tags: `openai:<base url>` or `command:<argv>`; another machine needs `https://` and `_ALLOW_REMOTE=1`. Excerpts are redacted on a best-effort basis and sent to that backend only. Choose a `command:` without tools: old sessions can contain text that tries to give it orders |
 | `SESSION_TOWER_LLM_EXTRA` | JSON object merged into the `openai:` request |
 | `SESSION_TOWER_STATE`, `SESSION_TOWER_CACHE` | where its own data lives (XDG folders) |
 | `SESSION_TOWER_JOBS_DIR`, `SESSION_TOWER_MAILBOX`, `SESSION_TOWER_DELEGATE_LOG` | extra sources for people who run their own agent workers; see `src/session_tower/config.py` |
@@ -109,11 +111,12 @@ An executable `~/.config/session-tower/resume-wrapper` gets the resume command a
 ```bash
 omarchy plugin remove dnames.sessions                  # the panel
 uv tool uninstall session-tower                        # the CLI, if installed that way
-# only after ./install.sh --service:
-systemctl --user disable --now session-tower.service
-rm ~/.config/systemd/user/session-tower*.{service,timer} ~/.local/bin/session-tower
-# its own data and settings:
-rm -r ~/.local/state/session-tower ~/.cache/session-tower ~/.config/session-tower
+# only after ./install.sh, which refuses to replace files of other programs; --service adds the units:
+systemctl --user disable --now session-tower.service session-tower-{librarian,research}.timer
+rm ~/.config/systemd/user/session-tower{,-librarian,-research}.service ~/.config/systemd/user/session-tower-{librarian,research}.timer
+rm ~/.local/bin/session-tower
+# its own data; ~/.config/session-tower holds only what you put there:
+rm -r ~/.local/state/session-tower ~/.cache/session-tower
 ```
 
 Your sessions stay untouched.

@@ -486,5 +486,33 @@ class CliTests(unittest.TestCase):
         self.assertEqual((code, answer["ok"], answer["error"]), (0, True, None), answer)
 
 
+class QueueTests(LibrarianCase):
+    def test_own_sessions_come_before_newer_script_runs(self):
+        rows = [
+            session(1, updated_at=OLD - 500),
+            session(2, mode="exec"),
+            session(3, updated_at=OLD - 900),
+        ]
+        self.add(*rows)
+        self.notes.save(dict(host="laptop", rows=rows, sources=[], updated_at=NOW))
+        fake = Fake(GOOD)
+        self.run_job(fake, limit=2)
+        self.assertIn("Repair monitor 1", fake.prompts[0])
+        self.assertIn("Repair monitor 3", fake.prompts[1])
+
+    def test_rate_limit_ends_the_run_after_one_call(self):
+        self.add(session(1), session(2), session(3))
+        calls = []
+
+        def busy(prompt):
+            calls.append(prompt)
+            raise llm.LLMBusy("openai backend failed: HTTP 429")
+
+        result = self.run_job(busy)
+        self.assertEqual((len(calls), result["failed"]), (1, 1))
+        self.assertEqual(result["stopped"], "rate limit")
+        self.assertIsNone(self.status("k1"))  # stays pending
+
+
 if __name__ == "__main__":
     unittest.main()

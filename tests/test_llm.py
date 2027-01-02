@@ -284,6 +284,25 @@ class LLMTests(unittest.TestCase):
             llm.complete("p", spec="command:x", runner=exited)
         self.assertNotIsInstance(caught.exception, llm.LLMUnavailable)
 
+    def test_remote_endpoint_needs_https(self):
+        self.patch(LLM_KEY_ENV=None, LLM=None, LLM_ALLOW_REMOTE=True)
+        opener = FakeOpener(CHOICE)
+        with self.assertRaisesRegex(llm.LLMUnavailable, "https"):
+            llm.complete("p", spec="openai:http://api.example.com/v1", opener=opener)
+        self.assertTrue(llm.complete("p", spec="openai:https://api.example.com/v1", opener=opener))
+
+    def test_rate_limit_and_replies_without_an_answer_are_named(self):
+        self.patch(LLM_KEY_ENV=None, LLM=None)
+        spec = "openai:http://localhost:1"
+        http = urllib.error.HTTPError("http://x", 429, "slow down", {}, io.BytesIO(b"x"))
+        with self.assertRaises(llm.LLMBusy):
+            llm.complete("p", spec=spec, opener=FakeOpener(error=http))
+        reply = dict(base_resp=dict(status_code=1026, status_msg="private prompt text"))
+        with self.assertRaises(llm.LLMError) as caught:
+            llm.complete("p", spec=spec, opener=FakeOpener(reply))
+        self.assertIn("code 1026", str(caught.exception))
+        self.assertNotIn("private", str(caught.exception))
+
     def test_command_decodes_with_replace_and_caps_output(self):
         seen = {}
 

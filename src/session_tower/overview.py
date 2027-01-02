@@ -4,6 +4,7 @@
 import argparse
 import datetime as dt
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -35,6 +36,7 @@ POLL_SECONDS = 60
 # A host snapshot older than this is shown as stale. It must stay above POLL_SECONDS, or live state
 # would drop between two collector cycles (it was a flat 45 s against a 60 s cycle).
 STALE_SECONDS = POLL_SECONDS * 2.5
+BRIEF_SECONDS = 6 * 3600  # the panel's "now" tab shows finished work for this long
 DB = STATE / "session-overview.sqlite"
 LOCAL = socket.gethostname()
 RESEARCH_CACHE = research_watch.CACHE
@@ -113,6 +115,7 @@ def nest_subagents(merged):
         row.pop("subagent_meta", None)
 
 
+@functools.cache
 def _canonical_project(value):
     if not isinstance(value, str) or not value.startswith("/"):
         return ""
@@ -442,16 +445,6 @@ def generic_title(row):
     )
 
 
-def automated(row):
-    """True when a script, timer or another agent started the session, not a person."""
-    return bool(
-        row.get("headless")
-        or row.get("mode") in ("exec", "cron", "oneshot", "api_server")
-        or row.get("via") == "cursor-agent"
-        or str(row.get("entrypoint") or "").startswith("sdk")
-    )
-
-
 class Notes:
     def __init__(self, path=DB):
         self.path = Path(path)
@@ -591,7 +584,7 @@ class Notes:
                 if missing[project]:
                     row["start_dir"] = str(sources.start_dir(project))
             row["provider"] = session_library.provider(row)
-            row["automated"] = automated(row)
+            row["automated"] = session_library.automated(row)
             label = labels.get(key)
             if label:
                 row.update(
@@ -670,7 +663,16 @@ def lean_row(row):
     return slim
 
 
-def snapshot(notes, lean=False):
+def current(row, now):
+    """A row the counters, notifications and the "now" tab can need; all others are history."""
+    return bool(
+        row.get("live")
+        or row.get("outcome") in ("running", "waiting")
+        or (row.get("updated_at") or 0) > now - BRIEF_SECONDS
+    )
+
+
+def snapshot(notes, lean=False, brief=False):
     # Taken before the data: if a write lands in between, the next stamp differs and the client
     # reads again, so a stale answer is never served as unchanged.
     stamp = notes.stamp()
@@ -680,20 +682,28 @@ def snapshot(notes, lean=False):
         if now - data["updated_at"] > STALE_SECONDS:
             hosts[host] = retain_source(data, data.get("error", "Collector data is stale"), now)
     rows = notes.decorate(merge_rows([r for d in hosts.values() for r in d.get("rows", [])]))
+    open_count = sum(r.get("task") == "open" for r in rows)
+    if brief:
+        rows = [r for r in rows if current(r, now)]
     # Mailbox results are optional derived metadata.  A missing/unavailable
     # mailbox must never hide native sessions or make the overview fail.
     rows = index_handoff_rows(rows, read_handoff_messages([r.get("project") for r in rows]))
-    day = session_usage.calendar(now)["today"]
-    stats, scopes = usage_stats(rows, day), scoped_usage_stats(rows, day)
-    return dict(
+    head = dict(
         stamp=stamp,
-        rows=[lean_row(r) for r in rows] if lean else rows,
         hosts=[{k: v for k, v in d.items() if k != "rows"} for d in hosts.values()],
         now=now,
         local_host=LOCAL,
         live_count=sum(bool(r.get("live")) for r in rows),
-        open_count=sum(r.get("task") == "open" for r in rows),
+        open_count=open_count,
         settings={k: notes.setting(k, v[0]) for k, v in SETTINGS.items()},
+    )
+    if brief:
+        return dict(head, brief=True, rows=[lean_row(r) for r in rows])
+    day = session_usage.calendar(now)["today"]
+    stats, scopes = usage_stats(rows, day), scoped_usage_stats(rows, day)
+    return dict(
+        head,
+        rows=[lean_row(r) for r in rows] if lean else rows,
         usage_calendar=session_usage.calendar(now),
         usage_stats=stats,
         usage_scopes=scopes,
@@ -747,7 +757,9 @@ def focus(row):
         stat = (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()
         if str(row.get("process_start", "")) != stat[19]:
             raise ValueError("Process identity changed; refresh")
-        clients = json.loads(subprocess.check_output(["hyprctl", "clients", "-j"], text=True))
+        clients = json.loads(
+            subprocess.check_output(["hyprctl", "clients", "-j"], text=True, timeout=3)
+        )
         ancestors = set()
         while pid > 1 and pid not in ancestors:
             ancestors.add(pid)
@@ -1043,7 +1055,11 @@ def session_status_command(args):
     except (OSError, re.error) as exc:
         print(json.dumps(dict(ok=False, message=str(exc))))
         return 1
-    print(json.dumps(data, ensure_ascii=False) if args.json else session_status.render(data))
+    print(
+        json.dumps(data, ensure_ascii=False)
+        if args.json
+        else sources.safe(session_status.render(data))
+    )
     return code
 
 
@@ -1088,6 +1104,11 @@ def main():
     parser.add_argument("--yes", action="store_true", help="confirm a destructive action")
     parser.add_argument("--lean", action="store_true", help="list: leave out fields no UI reads")
     parser.add_argument(
+        "--brief",
+        action="store_true",
+        help="list: only running and recent sessions, without statistics",
+    )
+    parser.add_argument(
         "--unless-stamp",
         help="list: print {unchanged: true} instead of the snapshot when its stamp matches",
     )
@@ -1119,7 +1140,8 @@ def main():
             if args.unless_stamp and notes.stamp() == args.unless_stamp:
                 print(json.dumps(dict(unchanged=True, stamp=args.unless_stamp, now=time.time())))
             else:
-                print(json.dumps(snapshot(notes, lean=args.lean), ensure_ascii=False))
+                data = snapshot(notes, lean=args.lean, brief=args.brief)
+                print(json.dumps(data, ensure_ascii=False))
         elif args.action in ("collect", "serve"):
             # The lock serialises refresh() writes only, never whole-loop ownership:
             # a permanently-held lock starved `collect` (Errno 11) while `serve` ran

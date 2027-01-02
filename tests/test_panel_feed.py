@@ -265,6 +265,37 @@ class FeedTests(unittest.TestCase):
         self.assertFalse(read & set(LEAN_DROP), read & set(LEAN_DROP))
         self.assertNotIn("usage.series", source)
 
+    def test_brief_keeps_running_and_recent_rows_and_counts_everything(self):
+        now = time.time()
+        rows = []
+        for sid, age, extra in (
+            ("recent", 60, {}),
+            ("live", 9 * 86400, dict(live=True)),
+            ("old", 9 * 86400, {}),
+        ):
+            row = record("laptop", "claude", sid, "/repo", sid)
+            row.update(updated_at=now - age, **extra)
+            rows.append(row)
+        self.notes.save(host_snapshot("laptop", rows))
+        self.notes.annotate(rows[2], task="open")
+        with patch("session_tower.overview.RESEARCH_CACHE", self.home / "none.json"):
+            full, brief = snapshot(self.notes, lean=True), snapshot(self.notes, brief=True)
+        self.assertEqual(len(full["rows"]), 3)
+        self.assertEqual({r["id"] for r in brief["rows"]}, {"recent", "live"})
+        for name in ("stamp", "live_count", "open_count", "settings", "local_host"):
+            self.assertEqual(brief[name], full[name], name)
+        self.assertEqual(brief["open_count"], 1)
+        self.assertNotIn("usage_scopes", brief)
+        by_id = {r["id"]: r for r in full["rows"]}
+        for row in brief["rows"]:
+            self.assertEqual(row, by_id[row["id"]])
+
+    def test_panel_keys_act_on_visible_sessions_only(self):
+        source = PANEL.read_text()
+        keys = source[source.index("onDeleteRequested:") : source.index("// ---- Preview of the")]
+        self.assertNotIn("root.selected)", keys)
+        self.assertIn("var r = target", source[source.index("function requestDelete") :][:60])
+
 
 if __name__ == "__main__":
     unittest.main()

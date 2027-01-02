@@ -109,6 +109,16 @@ def parse_since(text: str, now: float) -> float:
         raise ValueError(f"Invalid --since {text!r}: use 7d, 12h or 2026-10-01") from None
 
 
+def automated(row) -> bool:
+    """True when a script, timer or another agent started the session, not a person."""
+    return bool(
+        row.get("headless")
+        or row.get("mode") in ("exec", "cron", "oneshot", "api_server")
+        or row.get("via") == "cursor-agent"
+        or str(row.get("entrypoint") or "").startswith("sdk")
+    )
+
+
 def input_hash(row: dict) -> str:
     # Claude rows had no model before 0.4.0; hashing it now would relabel every one of them.
     names = ("title", "summary", "first_prompt", "project", "model")

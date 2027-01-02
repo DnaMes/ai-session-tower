@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from . import config, llm, redaction, sources
-from .library import input_hash
+from .library import automated, input_hash
 
 INSTRUCTIONS = """\
 You label one coding session for a search archive.
@@ -193,15 +193,16 @@ def run(
     local_host = local_host or socket.gethostname()
     day = dt.date.fromtimestamp(now).isoformat()
     library = notes.library
-    paths = {
-        r["key"]: r["source_path"]
-        for data in notes.cached().values()
-        for r in data.get("rows", [])
-        if r.get("source_path")
-    }
+    rows = [r for data in notes.cached().values() for r in data.get("rows", [])]
+    paths = {r["key"]: r["source_path"] for r in rows if r.get("source_path")}
+    own = {r["key"] for r in rows if not automated(r)}
     attempts = 0
     # Excluded rows are skipped before the limit applies, so they cannot starve the rest.
-    for row in library.pending(now, 10**9):
+    # Sessions a person started come first, unlabelled ones before changed ones: script runs are
+    # far more numerous and would use up the daily limit. Within a group the newest stay first.
+    queue = library.pending(now, 10**9)
+    queue.sort(key=lambda r: (r["key"] not in own, r["label_status"] is not None))
+    for row in queue:
         if attempts >= limit:
             break
         if excluded(row["project"], config.LLM_EXCLUDE):
@@ -230,6 +231,10 @@ def run(
                 label = parse_label(complete(build_prompt(full, topics, hint)))
             except llm.LLMUnavailable:
                 raise
+            except llm.LLMBusy as exc:  # every further request would fail the same way
+                result["failed"] += 1
+                result.update(stopped="rate limit", error=str(exc))
+                return result
             except llm.LLMError as exc:
                 # Timeouts and HTTP errors are usually transient: leave the row pending for the
                 # next run instead of waiting for changed input.

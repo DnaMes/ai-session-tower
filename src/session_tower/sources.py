@@ -1500,12 +1500,14 @@ def preview(row, home=None, last=6):
     return dict(request=request, messages=messages[-last:])
 
 
-def print_conversation(row, home=None):
-    def safe(text):
-        return "".join(
-            c for c in str(text) if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) <= 159)
-        )
+def safe(text):
+    """Text for a terminal: no control characters, so a transcript cannot send escape sequences."""
+    return "".join(
+        c for c in str(text) if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) <= 159)
+    )
 
+
+def print_conversation(row, home=None):
     print(safe(f"{row['title']}\n{row['tool']} · {row['host']} · {row['project']}\n{row['id']}"))
     print(safe(f"\nNext step: {row.get('next_step', '')}\n"))
     messages = conversation(row, home)

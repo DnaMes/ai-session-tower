@@ -255,9 +255,9 @@ class OriginTests(unittest.TestCase):
             dict(via="cursor-agent"),
             dict(entrypoint="sdk-cli"),
         ):
-            self.assertTrue(overview.automated(fields), fields)
+            self.assertTrue(library.automated(fields), fields)
         for fields in ({}, dict(mode="cli"), dict(entrypoint="cli"), dict(headless=False)):
-            self.assertFalse(overview.automated(fields), fields)
+            self.assertFalse(library.automated(fields), fields)
 
     def test_one_typed_turn_makes_a_claude_session_yours(self):
         def entrypoint(*values):

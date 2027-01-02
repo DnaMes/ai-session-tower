@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import urllib.error
@@ -19,6 +20,10 @@ MAX_RESPONSE = 256 * 1024
 
 class LLMError(Exception):
     """One request failed: bad status, timeout, unusable or oversized reply."""
+
+
+class LLMBusy(LLMError):
+    """The backend refuses more requests for now (HTTP 429)."""
 
 
 class LLMUnavailable(LLMError):
@@ -48,6 +53,16 @@ def is_local(spec: str) -> bool:
             return False
         return "@" not in parts.netloc and parts.hostname in LOOPBACK
     return False
+
+
+def _reason(reply) -> str:
+    """Error code of a reply with status 200; its text could quote the prompt and stays out."""
+    for name, field in (("error", "code"), ("base_resp", "status_code")):
+        detail = reply.get(name)
+        code = detail.get(field) if isinstance(detail, dict) else None
+        if isinstance(code, int) or (isinstance(code, str) and re.fullmatch(r"[\w.-]{1,40}", code)):
+            return f" (code {code})"
+    return ""
 
 
 def _openai(base_url, prompt, model, opener, timeout):
@@ -81,8 +96,13 @@ def _openai(base_url, prompt, model, opener, timeout):
             raw = response.read(MAX_RESPONSE + 1)
             if len(raw) > MAX_RESPONSE:
                 raise LLMError("openai backend reply too large")
-            content = json.loads(raw.decode("utf-8"))["choices"][0]["message"]["content"]
+            reply = json.loads(raw.decode("utf-8"))
+            if isinstance(reply, dict) and not reply.get("choices"):
+                raise LLMError(f"openai backend gave no answer{_reason(reply)}")
+            content = reply["choices"][0]["message"]["content"]
     except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            raise LLMBusy("openai backend failed: HTTP 429") from None
         raise LLMError(f"openai backend failed: HTTP {exc.code}") from None
     except (urllib.error.URLError, ConnectionError) as exc:
         raise LLMUnavailable(f"openai backend unreachable: {type(exc).__name__}") from None
@@ -141,5 +161,7 @@ def complete(
             raise LLMUnavailable(
                 "remote LLM endpoint refused: set SESSION_TOWER_LLM_ALLOW_REMOTE=1"
             )
+        if not is_local(spec) and not spec.lower().startswith("openai:https://"):
+            raise LLMUnavailable("remote LLM endpoint refused: use https://")
         return _openai(spec[len("openai:") :], prompt, model, opener, timeout)
     raise LLMUnavailable("unknown LLM backend; use openai:<base_url> or command:<argv>")

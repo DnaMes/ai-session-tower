@@ -45,11 +45,13 @@ class LaunchSafetyTests(unittest.TestCase):
         fake = self.home / "tower"
         fake.write_text('#!/bin/sh\nprintf "%s|" "$@"\n')
         fake.chmod(0o755)
+        notes = overview.Notes(self.home / "overview.sqlite")
         with (
             patch.object(overview, "terminal") as opened,
             patch.object(overview, "own_command", lambda *args: [str(fake), *args]),
             patch.object(sys, "argv", ["session-tower", "view", '["h","claude","a b"]']),
             patch.object(overview, "STATE", self.home),
+            patch.object(overview, "Notes", lambda: notes),  # never the real database
             patch("builtins.print"),
         ):
             overview.main()

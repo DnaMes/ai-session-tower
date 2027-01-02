@@ -17,7 +17,7 @@ Panel {
   Translations { id: shellStrings; directory: Qt.resolvedUrl("i18n") }
   // The panel follows the shell language unless `session-tower setting language` names one.
   readonly property string ownLanguage: {
-    var choice = (snapshot.settings || {}).language || "auto"
+    var choice = (head.settings || {}).language || "auto"
     return choice === "auto" ? "" : choice
   }
   readonly property string decimal: ownLanguage === "" ? I18n.decimal : ownLanguage === "de" ? "," : "."
@@ -47,7 +47,12 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   // The engine ships with the plugin, so nothing has to be on the PATH.
   readonly property string cli: decodeURIComponent(Qt.resolvedUrl("../../bin/session-tower").toString().replace(/^file:\/\//, ""))
-  property var snapshot: ({ rows: [], hosts: [], live_count: 0, open_count: 0, usage_scopes: {}, research: {} })
+  // Every session and the statistics: megabytes, so only an open panel reads them.
+  property var snapshot: ({ rows: [], usage_scopes: {}, research: {} })
+  // Counters, sources and settings of the last answer, brief ones included; enough for a closed panel.
+  property var head: ({ hosts: [], live_count: 0, open_count: 0 })
+  // Running and recent rows that arrived while the panel was closed.
+  property var recentRows: []
   property string tab: "now"
   property string query: ""
   property string hostFilter: ""
@@ -77,6 +82,8 @@ Panel {
   readonly property var statusOrder: ["running", "waiting", "stuck", "failed", "aborted", "done", "idle"]
   // Change fingerprint of the last snapshot; the reader sends it back so an unchanged cache is not re-read.
   property string stamp: ""
+  // The same for the last complete snapshot; empty: read a complete one next.
+  property string fullStamp: ""
   // The ListView model is a list of keys that is only replaced when the keys change, so a data refresh
   // updates rows in place instead of rebuilding them. `modelResets` counts the replacements.
   property var listKeys: []
@@ -96,6 +103,7 @@ Panel {
   readonly property real touchFactor: 4
   property string message: ""
   property string actionVerb: ""
+  property string actionKey: ""
   // Ranked hits of the last `session-tower search`, and the tab to return to when it is cleared.
   property var hits: ({ query: "", archive_ok: true, hits: [] })
   property string tabBeforeSearch: ""
@@ -126,6 +134,8 @@ Panel {
     return map
   }
   readonly property var selected: rowByKey[selectedKey] || null
+  // What a key acts on: never a session that a tab, filter or search has taken off the screen.
+  readonly property var target: previewing ? previewed : selectedIndex >= 0 ? selected : null
   readonly property bool selectedLocal: !!selected && selected.host === snapshot.local_host
   readonly property var stats: {
     var key = hostFilter !== "" && toolFilter !== ""
@@ -164,7 +174,7 @@ Panel {
   // One desktop notification (grouped) when sessions that ran for a while stop, wait, hang or abort,
   // and a quiet counter dot on the dock button until the panel is opened. Short turns stay silent.
   // The on/off switch is stored by the collector: `omarchy-shell dnames.sessions setNotify off`.
-  readonly property bool notifyEnabled: (snapshot.settings || {}).notify !== "off"
+  readonly property bool notifyEnabled: (head.settings || {}).notify !== "off"
   property var runningSince: ({})
   property bool notifySeeded: false
   property int unseen: 0
@@ -419,6 +429,7 @@ Panel {
     var same = cur.length === next.length
     for (var i = 0; same && i < next.length; i++) if (cur[i] !== next[i]) same = false
     if (same) return
+    armedDelete = ""
     var sig = [tab, query, hostFilter, toolFilter, statusFilter, originFilter, projectFilter, activeSort].join("\u0001")
     var keep = sig === listSig ? sessionList.contentY : -1
     listSig = sig
@@ -462,10 +473,10 @@ Panel {
     for (var i = 0; i < filtered.length; i++) if (filtered[i].key === selectedKey) return i
     return -1
   }
-  readonly property bool sourceProblem: snapshot.hosts.some(function(h) {
+  readonly property bool sourceProblem: head.hosts.some(function(h) {
     return (h.sources || []).some(function(src) { return !src.ok })
   })
-  readonly property string health: snapshot.hosts.length === 0 ? strings.t("health.noData") : snapshot.hosts.map(function(h) {
+  readonly property string health: head.hosts.length === 0 ? strings.t("health.noData") : head.hosts.map(function(h) {
     var age = Math.max(0, Math.floor(now - h.updated_at))
     var failed = (h.sources || []).filter(function(s) { return !s.ok }).map(function(s) { return s.name })
     var limited = (h.sources || []).filter(function(s) { return s.omitted > 0 || s.unavailable > 0 })
@@ -605,19 +616,38 @@ Panel {
     return root.age(ts)
   }
 
-  // Ask for the snapshot; with the last stamp the CLI answers {unchanged} without rebuilding it.
-  function read(force) {
-    if (reader.running) return
-    reader.command = ["nice", "-n", "19", root.cli, "list", "--lean"]
-      .concat(!force && stamp ? ["--unless-stamp", stamp] : [])
+  // Ask for news; with the last stamp the CLI answers {unchanged} without rebuilding anything.
+  // Brief unless `full`: parsing every session blocks the whole shell for a moment.
+  function read(full) {
+    var whole = full || fullStamp === "" || snapshot.rows.length === 0
+    if (reader.running) { if (whole) reader.again = true; return }
+    var last = whole ? fullStamp : stamp
+    reader.command = ["timeout", "60", "nice", "-n", "19", root.cli, "list", whole ? "--lean" : "--brief"]
+      .concat(last ? ["--unless-stamp", last] : [])
     reader.running = true
+  }
+  function reload() {
+    fullStamp = ""
+    read(true)
+  }
+  // Put the recent rows over the known ones, so an open panel is current without reading everything.
+  function mergeRecent() {
+    if (recentRows.length === 0) return
+    var fresh = {}
+    recentRows.forEach(function(r) { fresh[r.key] = true })
+    var older = snapshot.rows.filter(function(r) { return !fresh[r.key] })
+    // A session that ran and is not reported any more: only a complete read knows what became of it.
+    if (older.some(function(r) { return r.live || r.outcome === "running" || r.outcome === "waiting" })) read(true)
+    snapshot = Object.assign({}, snapshot, { rows: recentRows.concat(older) })
+    recentRows = []
   }
   function act(args) {
     if (action.running) return
     message = ""
     actionVerb = args[0]
     if (["open", "view", "chronik"].indexOf(actionVerb) >= 0) root.close()
-    action.command = [cli].concat(args)
+    actionKey = args[1] || ""
+    action.command = ["timeout", "120", cli].concat(args)
     action.running = true
   }
   function select(r) {
@@ -657,6 +687,7 @@ Panel {
     toolFilter = keys[(i + step + keys.length) % keys.length]
   }
   function setTab(t) {
+    if (t === "stats") read(true)
     tab = t
     previewKey = ""
     sessionList.positionViewAtBeginning()
@@ -668,13 +699,14 @@ Panel {
     copiedReset.restart()
   }
   function requestDelete() {
-    var r = selected
+    var r = target
     if (!r || !selectedLocal || r.live) return
     if (armedDelete === r.key) {
       armedDelete = ""
       act(["delete", r.key, "--yes"])
     } else {
       armedDelete = r.key
+      disarm.restart()
       message = "msg.armDelete"
     }
   }
@@ -723,7 +755,7 @@ Panel {
   function loadPreview() {
     if (previewer.running || previewKey === "" || preview.key === previewKey) return
     previewer.asked = previewKey
-    previewer.command = [cli, "preview", "--", previewKey]
+    previewer.command = ["timeout", "30", cli, "preview", "--", previewKey]
     previewer.running = true
   }
   function stepPreview(step) {
@@ -761,7 +793,7 @@ Panel {
   function runSearch() {
     if (searcher.running || query === "") return
     searcher.asked = query
-    searcher.command = [cli, "search", "--", query]
+    searcher.command = ["timeout", "30", cli, "search", "--", query]
     searcher.running = true
   }
   // From the field into the results: the first hit, or the one below a hit that is already selected.
@@ -773,37 +805,48 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
   Component.onCompleted: read()
-  onOpenedChanged: if (!opened) previewKey = ""; else { read(); now = Date.now() / 1000; unseen = 0 }
+  onOpenedChanged: if (!opened) { previewKey = ""; armedDelete = "" } else { mergeRecent(); read(true); now = Date.now() / 1000; unseen = 0 }
 
   // Without the user service nobody collects: do it from here while the data is missing or old.
   readonly property bool collectorIdle: {
-    var local = snapshot.hosts.find(function(h) { return h.host === snapshot.local_host })
+    var local = head.hosts.find(function(h) { return h.host === snapshot.local_host })
     return stamp !== "" && (!local || now - local.updated_at > 110)  // stale from 150 on
   }
   Process {
     id: collector
-    command: ["nice", "-n", "19", root.cli, "collect", "--if-older", "60"]
-    onExited: root.read(true)
+    command: ["timeout", "120", "nice", "-n", "19", root.cli, "collect", "--if-older", "60"]
+    onExited: root.read()
   }
   Timer {
     interval: 15000; repeat: true; triggeredOnStart: true
     running: root.collectorIdle
     onTriggered: if (!collector.running) collector.running = true
   }
+  // The second press must follow the first one; hours later it would be an accident.
+  Timer { id: disarm; interval: 5000; onTriggered: root.armedDelete = "" }
   Timer { id: copiedReset; interval: 1500; onTriggered: root.copiedKey = "" }
   Process {
     id: reader
-    command: ["nice", "-n", "19", root.cli, "list", "--lean"]
+    property bool again: false
+    onExited: if (again) { again = false; Qt.callLater(root.read, true) }
     stdout: StdioCollector {
       onStreamFinished: {
         try {
           var parsed = JSON.parse(text)
           if (parsed.unchanged) return
           root.stamp = parsed.stamp || ""
-          root.snapshot = parsed
+          root.head = parsed
+          if (parsed.brief) {
+            root.recentRows = parsed.rows
+            if (root.opened) root.mergeRecent()
+          } else {
+            root.fullStamp = root.stamp
+            root.recentRows = []
+            root.snapshot = parsed
+          }
         }
         catch (e) { root.message = "msg.loadFailed"; return }
-        try { root.notifyTransitions(root.snapshot.rows || []) }
+        try { root.notifyTransitions(parsed.rows) }
         catch (e) { console.log("AI sessions notify:", e) }
       }
     }
@@ -848,12 +891,12 @@ Panel {
           var result = JSON.parse(text)
           var verb = root.actionVerb
           // "open" has two outcomes; the engine focuses a live session and resumes any other.
-          if (verb === "open" && (root.rowByKey[action.command[2]] || {}).live) verb = "focus"
+          if (verb === "open" && (root.rowByKey[root.actionKey] || {}).live) verb = "focus"
           root.message = result.ok ? "done." + verb : result.message || ""
           if (!result.ok) root.open()
         }
         catch (e) { root.message = "msg.actionFailed" }
-        root.read(true)
+        root.reload()
       }
     }
   }
@@ -902,7 +945,7 @@ Panel {
     }
     function status(): string {
       return JSON.stringify({ opened: root.opened, tab: root.tab, rows: root.snapshot.rows.length,
-        filtered: root.filtered.length, live: root.snapshot.live_count, open: root.snapshot.open_count,
+        filtered: root.filtered.length, live: root.head.live_count, open: root.head.open_count,
         health: root.health, width: panel.contentWidth, height: panel.contentHeight,
         screen: panel.screen ? panel.screen.name : "", selected: root.selectedKey,
         listHeight: sessionList.height, editorHeight: trailing.height, editorBottom: trailing.y + trailing.height,
@@ -919,8 +962,8 @@ Panel {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: "󰋚 " + root.snapshot.live_count + (root.unseen > 0 ? "  ● " + root.unseen : "") + (root.sourceProblem ? " !" : "")  // nf-md-history
-    tooltipText: strings.t("app.title") + " · " + strings.t("tooltip.counts").arg(root.snapshot.live_count).arg(root.snapshot.open_count)
+    text: "󰋚 " + root.head.live_count + (root.unseen > 0 ? "  ● " + root.unseen : "") + (root.sourceProblem ? " !" : "")  // nf-md-history
+    tooltipText: strings.t("app.title") + " · " + strings.t("tooltip.counts").arg(root.head.live_count).arg(root.head.open_count)
       + (root.unseen > 0 ? " · " + strings.t("tooltip.unseen").arg(root.unseen) : "") + "\n" + root.health
     onPressed: root.toggle()
   }
@@ -1003,9 +1046,9 @@ Panel {
         if (dx !== 0 && root.listTab) root.cycleTool(dx)
       }
       // The shell's key catcher turns x and Delete into this signal before textKey sees them.
-      onDeleteRequested: if (root.listTab && !root.previewing) root.toggleFamily(root.selected)
+      onDeleteRequested: if (root.listTab && !root.previewing) root.toggleFamily(root.target)
       onReturnRequested: {
-        var r = root.previewing ? root.previewed : root.selected
+        var r = root.target
         if (root.listTab && r && (r.live || root.canResume(r))) root.runChip("open", r)
       }
       onTextKey: function(text) {
@@ -1018,8 +1061,8 @@ Panel {
           else if (text === "y" && root.previewed) root.runChip("copy", root.previewed)
         }
         else if (root.listTab && text === "w") root.projectsOpen = !root.projectsOpen
-        else if (root.listTab && text === "c" && root.selected) root.pickProject(root.repoOf(root.selected))
-        else if (text === "r") root.read(true)
+        else if (root.listTab && text === "c" && root.target) root.pickProject(root.repoOf(root.target))
+        else if (text === "r") root.reload()
         else if (root.listTab && text === "z") root.foldAll()
         else if (root.listTab && text === "g") root.jump(false)
         else if (root.listTab && text === "G") root.jump(true)
@@ -1027,16 +1070,16 @@ Panel {
         else if (root.listTab && text === "t") root.cycleSort()
         else if (root.originApplies && text === "a") root.cycleOrigin()
         else if (text >= "1" && text <= String(root.views.length)) root.setTab(root.views[Number(text) - 1])
-        else if (root.listTab && root.selected && (!root.selected.archived || text === "p" || text === "P" || text === "y")) {
-          if (text === "p") root.openPreview(root.selected)
-          else if (text === "P") root.runChip("view", root.selected)
-          else if (text === "o" && root.selectedLocal) root.runChip("folder", root.selected)
-          else if (text === "y") root.runChip("copy", root.selected)
-          else if (text === "d") root.runChip("delete", root.selected)
-          else if (text === "m") root.runChip("open-task", root.selected)
-          else if (text === "s") root.runChip("later", root.selected)
-          else if (text === "e") root.runChip("done", root.selected)
-          else if (text === "n") { root.runChip("edit", root.selected); if (root.editing) titleEdit.forceActiveFocus() }
+        else if (root.listTab && root.target && (!root.target.archived || text === "p" || text === "P" || text === "y")) {
+          if (text === "p") root.openPreview(root.target)
+          else if (text === "P") root.runChip("view", root.target)
+          else if (text === "o" && root.selectedLocal) root.runChip("folder", root.target)
+          else if (text === "y") root.runChip("copy", root.target)
+          else if (text === "d") root.runChip("delete", root.target)
+          else if (text === "m") root.runChip("open-task", root.target)
+          else if (text === "s") root.runChip("later", root.target)
+          else if (text === "e") root.runChip("done", root.target)
+          else if (text === "n") { root.runChip("edit", root.target); if (root.editing) titleEdit.forceActiveFocus() }
         }
       }
 
@@ -1066,9 +1109,9 @@ Panel {
             }
             Text {
               width: parent.width
-              text: root.snapshot.hosts.length === 0 ? strings.t("health.noData")
+              text: root.head.hosts.length === 0 ? strings.t("health.noData")
                 : root.query !== "" ? strings.tn("header.hits", root.baseFiltered.length).arg(root.baseFiltered.length) + (searcher.running ? " · " + strings.t("header.searching") : !root.hits.archive_ok ? " · " + strings.t("header.noText") : "")
-                : strings.t("header.counts").arg(root.snapshot.rows.length).arg(root.snapshot.live_count).arg(root.snapshot.open_count)
+                : strings.t("header.counts").arg(root.snapshot.rows.length).arg(root.head.live_count).arg(root.head.open_count)
               elide: Text.ElideRight
               color: root.dimmed
               font.family: root.fontFamily

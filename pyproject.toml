@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "session-tower"
-version = "1.4.1"
+version = "1.4.2"
 description = "One overview of every AI coding session (Claude Code, Codex, Pi, Cursor, Antigravity, Hermes) on a machine."
 readme = "README.md"
 requires-python = ">=3.11"
